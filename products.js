@@ -1,5 +1,5 @@
 // Твой Telegram username без @
-const USERNAME = "ТВОЙ_USERNAME";
+const USERNAME = "@Damiinns";
 
 // Одна строка = один товар. Цены в сумах (пока пробные).
 // opt = цена за штуку при заказе от 100 шт.
