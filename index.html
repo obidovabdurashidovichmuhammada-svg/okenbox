@@ -2,86 +2,115 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Oken Box</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-body{margin:0;background:#eef1f4;color:#17212b;font-family:system-ui,sans-serif;padding-bottom:90px}
-nav{position:sticky;top:0;background:#fff;padding:10px;display:flex;gap:8px;overflow-x:auto}
-button{font:inherit;border:0;border-radius:20px;padding:10px 16px;background:#eef1f4;color:#17212b;white-space:nowrap}
+body{margin:0;background:#f3f5f2;color:#14251e;font-family:system-ui,sans-serif;padding-bottom:130px}
+h1{margin:0;padding:24px 16px 20px;background:#1f5c4a;color:#fff;font-size:30px}
+nav{position:sticky;top:0;z-index:1;background:#f3f5f2;padding:10px;display:flex;gap:8px;overflow-x:auto}
+button{font:inherit;border:0;border-radius:22px;padding:10px 18px;background:#fff;color:#14251e;white-space:nowrap;transition:.25s}
+button:active{transform:scale(.93)}
 .on{background:#1f5c4a;color:#fff}
-main{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px}
-article{background:#fff;border-radius:14px;padding:10px}
-.pic{aspect-ratio:1;background:#d9b98c;border-radius:10px;display:grid;place-items:center;font-size:52px}
-p{margin:8px 0}
-input{box-sizing:border-box;width:100%;font:inherit;padding:10px;border:1px solid #ccd3da;border-radius:10px}
-footer button{display:block;margin:10px auto 0}
-footer{position:fixed;bottom:0;left:0;right:0;background:#1f5c4a;color:#fff;padding:18px;text-align:center}
+#mode{display:flex;gap:8px;padding:10px 10px 0}
+#mode button{flex:1}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:10px}
+article{background:#fff;border-radius:18px;padding:8px;opacity:0;transform:translateY(30px) scale(.96);transition:opacity .5s,transform .5s}
+article.show{opacity:1;transform:none}
+.pic{aspect-ratio:1;border-radius:12px;background:#e4c9a0;display:grid;place-items:center;font-size:56px;overflow:hidden}
+.pic img{width:100%;height:100%;object-fit:cover}
+h3{font-size:15px;margin:10px 4px 4px}
+p{margin:4px;font-size:14px}
+.qty{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.qty button{background:#e8eee9;font-size:20px;padding:6px 16px}
+.qty input{width:100%;min-width:0;border:0;text-align:center;font:inherit;font-weight:700}
+footer{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:#14251e;color:#fff;border-radius:22px;padding:14px;text-align:center;transform:translateY(160%);transition:transform .35s}
+footer.show{transform:none}
+footer button{display:block;width:100%;margin-top:10px;background:#f2b84b}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
+<h1>Oken Box</h1>
+<div id="mode"></div>
 <nav id="tabs"></nav>
 <main id="list"></main>
-<footer id="total"></footer>
+<footer id="bar"><span id="total"></span><button id="send">Заказать</button></footer>
+<script src="products.js"></script>
 <script>
-// Пробные товары и цены: замени на свои
-const items = [
-  ["Пицца", "Коробка 30×30 см", 3000, "🍕"],
-  ["Пицца", "Коробка 40×40 см", 4500, "🍕"],
-  ["Торты", "Коробка для торта", 8000, "🎂"],
-  ["Торты", "Коробка для пирожных", 5000, "🧁"],
-  ["Подарки", "Подарочная коробка", 15000, "🎁"],
-  ["Посылки", "Коробка для посылок", 4000, "📦"]
-];
+const app = window.Telegram && window.Telegram.WebApp;
+if (app) { app.ready(); app.expand(); }
 const cart = {};
-const MIN = 100;
-const USERNAME = "ТВОЙ_USERNAME"; // без @
-let tab = "Пицца";
-
-function el(tag, text, parent) {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  parent.append(node);
-  return node;
+let step = 1, tab = "Все";
+const money = v => v.toLocaleString("ru-RU") + " сум";
+const unit = i => cart[i] >= 100 ? PRODUCTS[i].opt : PRODUCTS[i].price;
+const sum = () => Object.keys(cart).reduce((s, i) => s + cart[i] * unit(i), 0);
+function el(tag, parent, text = "", cls = "") {
+  const n = document.createElement(tag);
+  n.textContent = text; n.className = cls; parent.append(n);
+  return n;
 }
+const watcher = new IntersectionObserver(list =>
+  list.forEach(e => e.target.classList.toggle("show", e.isIntersecting)));
 
-function draw() {
-  tabs.textContent = "";
+function chips(box, names, current, pick) {
+  box.textContent = "";
+  names.forEach(name => {
+    const b = el("button", box, name, name === current ? "on" : "");
+    b.onclick = () => pick(name);
+  });
+}
+function menu() {
+  chips(mode, ["Штучно", "Оптом от 100"], step === 1 ? "Штучно" : "Оптом от 100",
+    name => { step = name === "Штучно" ? 1 : 100; menu(); });
+  chips(tabs, ["Все", ...new Set(PRODUCTS.map(p => p.group))], tab,
+    name => { tab = name; menu(); cards(); });
+}
+function cards() {
+  watcher.disconnect();
   list.textContent = "";
-  new Set(items.map(i => i[0])).forEach(name => {
-    const b = el("button", name, tabs);
-    b.className = name === tab ? "on" : "";
-    b.onclick = () => { tab = name; draw(); };
-  });
-  items.forEach(([group, name, price, icon], n) => {
-    if (group !== tab) return;
-    const card = el("article", "", list);
-    el("div", icon, card).className = "pic";
-    el("p", name, card);
-    el("p", price.toLocaleString("ru-RU") + " сум / шт.", card);
-    const q = el("input", "", card);
-    q.type = "number"; q.min = MIN; q.inputMode = "numeric";
-    q.placeholder = "Штук, от " + MIN;
-    q.value = cart[n] || "";
-    q.onchange = () => {
-      const v = Math.floor(Number(q.value));
-      if (v > 0) cart[n] = Math.max(v, MIN); else delete cart[n];
-      draw();
+  PRODUCTS.forEach((p, i) => {
+    if (tab !== "Все" && p.group !== tab) return;
+    const card = el("article", list);
+    const pic = el("div", card, p.photo ? "" : "📦", "pic");
+    if (p.photo) {
+      const img = el("img", pic);
+      img.src = p.photo; img.alt = p.name;
+    }
+    el("h3", card, p.name);
+    el("p", card, "Штучно: " + money(p.price));
+    el("p", card, "Оптом: " + money(p.opt));
+    const row = el("div", card, "", "qty");
+    const minus = el("button", row, "−");
+    const input = el("input", row);
+    const plus = el("button", row, "+");
+    input.inputMode = "numeric";
+    input.value = cart[i] || 0;
+    const set = v => {
+      v = Math.max(0, Math.floor(v) || 0);
+      if (v) cart[i] = v; else delete cart[i];
+      input.value = v;
+      update();
     };
+    minus.onclick = () => set((cart[i] || 0) - step);
+    plus.onclick = () => set((cart[i] || 0) + step);
+    input.onchange = () => set(Number(input.value));
+    watcher.observe(card);
   });
-  const sum = Object.keys(cart).reduce((s, n) => s + cart[n] * items[n][2], 0);
-  total.textContent = sum ? "Итого: " + sum.toLocaleString("ru-RU") + " сум" : "Корзина пуста";
-  if (sum) el("button", "Заказать", total).onclick = order;
 }
-
-function order() {
-  const lines = Object.keys(cart).map(n => items[n][1] + ": " + cart[n] + " шт.");
-  const text = "Здравствуйте! Мой заказ:\n" + lines.join("\n") + "\n" + total.firstChild.textContent;
+function update() {
+  total.textContent = "Итого: " + money(sum());
+  bar.classList.toggle("show", sum() > 0);
+}
+send.onclick = () => {
+  const lines = Object.keys(cart).map(i =>
+    PRODUCTS[i].group + ", " + PRODUCTS[i].name + ": " + cart[i] + " шт. × " + money(unit(i)));
+  const text = "Здравствуйте! Мой заказ:\n" + lines.join("\n") + "\nИтого: " + money(sum());
   const url = "https://t.me/" + USERNAME + "?text=" + encodeURIComponent(text);
-  const app = window.Telegram && window.Telegram.WebApp;
   if (app && app.initData) app.openTelegramLink(url); else location.href = url;
-}
-draw();
+};
+menu();
+cards();
 </script>
 </body>
 </html>
