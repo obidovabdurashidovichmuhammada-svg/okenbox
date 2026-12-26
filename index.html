@@ -27,6 +27,12 @@ p{margin:4px;font-size:14px}
 footer{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));background:#14251e;color:#fff;border-radius:22px;padding:14px;text-align:center;transform:translateY(160%);transition:transform .35s}
 footer.show{transform:none}
 footer button{display:block;width:100%;margin-top:10px;background:#f2b84b}
+dialog{width:min(92vw,400px);box-sizing:border-box;border:0;border-radius:22px;padding:18px;background:#fff;color:#14251e}
+dialog::backdrop{background:#0008}
+dialog label{display:block;margin-bottom:10px;font-size:14px}
+dialog input{box-sizing:border-box;width:100%;font:inherit;font-size:16px;padding:11px;border:1px solid #ccd5cf;border-radius:12px;background:#fff;color:#14251e}
+dialog button{width:100%;margin-top:8px;background:#e8eee9}
+dialog .on{background:#1f5c4a}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -36,6 +42,18 @@ footer button{display:block;width:100%;margin-top:10px;background:#f2b84b}
 <nav id="tabs"></nav>
 <main id="list"></main>
 <footer id="bar"><span id="total"></span><button id="send">Заказать</button></footer>
+<dialog id="box">
+<form id="form">
+<h3>Оформление заказа</h3>
+<label>Имя<input name="name" required maxlength="100" autocomplete="name"></label>
+<label>Телефон<input name="phone" type="tel" required maxlength="30" placeholder="+998" autocomplete="tel"></label>
+<label>Адрес<input name="address" required maxlength="300"></label>
+<label>Нужно к дате<input name="date" type="date" required></label>
+<p id="note" role="status"></p>
+<button class="on" id="ok">Отправить заказ</button>
+<button type="button" id="close">Закрыть</button>
+</form>
+</dialog>
 <script src="products.js"></script>
 <script>
 const app = window.Telegram && window.Telegram.WebApp;
@@ -102,12 +120,28 @@ function update() {
   total.textContent = "Итого: " + money(sum());
   bar.classList.toggle("show", sum() > 0);
 }
-send.onclick = () => {
+const SERVER = "https://oken.obidovabdurashidovichmuhammada.workers.dev";
+send.onclick = () => { note.textContent = ""; box.showModal(); };
+document.getElementById("close").onclick = () => box.close();
+form.onsubmit = async e => {
+  e.preventDefault();
   const lines = Object.keys(cart).map(i =>
     PRODUCTS[i].group + ", " + PRODUCTS[i].name + ": " + cart[i] + " шт. × " + money(unit(i)));
-  const text = "Здравствуйте! Мой заказ:\n" + lines.join("\n") + "\nИтого: " + money(sum());
-  const url = "https://t.me/" + USERNAME + "?text=" + encodeURIComponent(text);
-  if (app && app.initData) app.openTelegramLink(url); else location.href = url;
+  const data = Object.fromEntries(new FormData(form));
+  data.items = lines.join("\n") + "\nИтого: " + money(sum());
+  ok.disabled = true;
+  note.textContent = "Отправляем…";
+  try {
+    const res = await fetch(SERVER, { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    if (!res.ok) throw new Error(res.status);
+    Object.keys(cart).forEach(i => delete cart[i]);
+    cards(); update(); form.reset();
+    note.textContent = "Заказ принят! Мы свяжемся с вами.";
+  } catch (error) {
+    note.textContent = "Не отправилось (" + error.message + "). Попробуйте ещё раз.";
+  }
+  ok.disabled = false;
 };
 menu();
 cards();
