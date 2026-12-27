@@ -56,6 +56,7 @@ dialog button{width:100%;margin-top:8px}
 article.show:active{box-shadow:0 16px 36px #0003}
 dialog{max-height:90vh;overflow:auto}
 .item{border-bottom:1px solid #e8e8ed;padding:12px 0}
+.pic.thumb{width:110px;margin:auto;font-size:48px;cursor:default}
 #map{height:220px;border-radius:14px;overflow:hidden;margin-bottom:10px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -167,6 +168,9 @@ function drawCart() {
   rows.textContent = "";
   Object.keys(cart).forEach(i => {
     const item = el("div", rows, "", "item");
+    const p = PRODUCTS[i];
+    const pic = el("div", item, p.photo ? "" : "📦", "pic thumb");
+    if (p.photo) { const img = el("img", pic); img.src = p.photo; img.alt = p.name; }
     el("h3", item, PRODUCTS[i].group + ", " + PRODUCTS[i].name);
     el("p", item, cart[i] + " × " + money(unit(i)) + " = " + money(cart[i] * unit(i)));
     qtyRow(item, i);
