@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="only light">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- НАЗВАНИЕ: меняй здесь (вкладка браузера) -->
 <title>AlteraBox</title>
@@ -13,7 +14,8 @@
   --card:#ffffff;   /* карточки */
   --text:#1d1d1f;   /* текст */
   --soft:#6e6e73;   /* серый текст */
-  --accent:#0071e3; /* главный цвет кнопок */
+  --accent:#1d1d1f; /* главный цвет кнопок */
+  color-scheme:only light;
 }
 body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,sans-serif;padding-bottom:150px;-webkit-font-smoothing:antialiased}
 h1{margin:0;padding:40px 16px 16px;text-align:center;font-size:40px;letter-spacing:-.03em;animation:up .8s both}
@@ -47,6 +49,14 @@ dialog label{display:block;margin-bottom:10px;font-size:14px}
 dialog input{box-sizing:border-box;width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid #d2d2d7;border-radius:14px;background:var(--card);color:var(--text)}
 dialog button{width:100%;margin-top:8px}
 #view .pic{font-size:140px;cursor:default}
+@media (hover:hover){
+  main:hover article.show{opacity:.55}
+  main article.show:hover{opacity:1;transform:translateY(-8px) scale(1.04);box-shadow:0 24px 50px #0003}
+}
+article.show:active{box-shadow:0 16px 36px #0003}
+dialog{max-height:90vh;overflow:auto}
+.item{border-bottom:1px solid #e8e8ed;padding:12px 0}
+#map{height:220px;border-radius:14px;overflow:hidden;margin-bottom:10px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -57,18 +67,28 @@ dialog button{width:100%;margin-top:8px}
 <nav id="tabs"></nav>
 <main id="list"></main>
 <!-- КНОПКА ПОДДЕРЖКИ: номер меняй здесь -->
-<a class="help" href="tel:+998900063333">📞 Поддержка: +998 (90) 006-33-33</a>
+<a class="help" href="tel:+998900063333">📞 Позвонить в поддержку</a>
 <dialog id="view">
 <div id="big"></div>
 <button id="back">Закрыть</button>
 </dialog>
-<footer id="bar"><span id="total"></span><button id="send">Заказать</button></footer>
+<footer id="bar"><span id="total"></span><button id="openCart">🛒 Корзина</button></footer>
+<dialog id="basket">
+<h3>Корзина</h3>
+<div id="rows"></div>
+<p id="sumline"></p>
+<button class="on" id="send">Оформить заказ</button>
+<button id="shut">Продолжить покупки</button>
+</dialog>
 <dialog id="box">
 <form id="form">
 <h3>Оформление заказа</h3>
 <label>Имя<input name="name" required maxlength="100" autocomplete="name"></label>
 <label>Телефон<input name="phone" type="tel" required maxlength="30" inputmode="numeric" autocomplete="tel" placeholder="+998 (90) 000-00-00" pattern="\+998 \([0-9]{2}\) [0-9]{3}-[0-9]{2}-[0-9]{2}" title="Формат: +998 (90) 000-00-00"></label>
 <label>Адрес<input name="address" required maxlength="300"></label>
+<button type="button" id="geo">📍 Моё местоположение</button>
+<div id="map" hidden></div>
+<p id="place"></p>
 <label>Нужно к дате<input name="date" type="date" required></label>
 <p id="note" role="status"></p>
 <button class="on" id="ok">Отправить заказ</button>
@@ -116,40 +136,59 @@ function cards() {
       const img = el("img", pic);
       img.src = p.photo; img.alt = p.name;
     }
-    pic.onclick = () => open_(p);
+    pic.onclick = () => open_(p, i);
     el("h3", card, p.name);
     el("p", card, "Штучно: " + money(p.price));
     el("p", card, "Оптом: " + money(p.opt));
-    const row = el("div", card, "", "qty");
-    const minus = el("button", row, "−");
-    const input = el("input", row);
-    const plus = el("button", row, "+");
-    input.inputMode = "numeric";
-    input.value = cart[i] || 0;
-    const set = v => {
-      v = Math.max(0, Math.floor(v) || 0);
-      if (v) cart[i] = v; else delete cart[i];
-      input.value = v;
-      update();
-    };
-    minus.onclick = () => set((cart[i] || 0) - step);
-    plus.onclick = () => set((cart[i] || 0) + step);
-    input.onchange = () => set(Number(input.value));
+    qtyRow(card, i);
     watcher.observe(card);
   });
+}
+function qtyRow(parent, i) {
+  const row = el("div", parent, "", "qty");
+  const minus = el("button", row, "−");
+  const input = el("input", row);
+  const plus = el("button", row, "+");
+  input.inputMode = "numeric";
+  input.dataset.i = i;
+  input.value = cart[i] || 0;
+  minus.onclick = () => setQty(i, (cart[i] || 0) - step);
+  plus.onclick = () => setQty(i, (cart[i] || 0) + step);
+  input.onchange = () => setQty(i, Number(input.value));
+}
+function setQty(i, v) {
+  v = Math.max(0, Math.floor(v) || 0);
+  if (v) cart[i] = v; else delete cart[i];
+  document.querySelectorAll('input[data-i="' + i + '"]').forEach(n => n.value = v);
+  update();
+  if (basket.open) drawCart();
+}
+function drawCart() {
+  rows.textContent = "";
+  Object.keys(cart).forEach(i => {
+    const item = el("div", rows, "", "item");
+    el("h3", item, PRODUCTS[i].group + ", " + PRODUCTS[i].name);
+    el("p", item, cart[i] + " × " + money(unit(i)) + " = " + money(cart[i] * unit(i)));
+    qtyRow(item, i);
+  });
+  sumline.textContent = sum() ? "Итого: " + money(sum()) : "Корзина пуста";
+  send.disabled = !sum();
 }
 function update() {
   total.textContent = "Итого: " + money(sum());
   bar.classList.toggle("show", sum() > 0);
 }
 const SERVER = "https://oken.obidovabdurashidovichmuhammada.workers.dev";
-send.onclick = () => { note.textContent = ""; box.showModal(); };
+openCart.onclick = () => { drawCart(); basket.showModal(); };
+shut.onclick = () => basket.close();
+send.onclick = () => { basket.close(); note.textContent = ""; box.showModal(); if (map) map.container.fitToViewport(); };
 document.getElementById("close").onclick = () => box.close();
 form.onsubmit = async e => {
   e.preventDefault();
   const lines = Object.keys(cart).map(i =>
     PRODUCTS[i].group + ", " + PRODUCTS[i].name + ": " + cart[i] + " шт. × " + money(unit(i)));
   const data = Object.fromEntries(new FormData(form));
+  if (point) data.address = data.address.slice(0, 200) + "\n📍 " + point;
   data.items = lines.join("\n") + "\nИтого: " + money(sum());
   ok.disabled = true;
   note.textContent = "Отправляем…";
@@ -158,7 +197,7 @@ form.onsubmit = async e => {
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     if (!res.ok) throw new Error(res.status);
     Object.keys(cart).forEach(i => delete cart[i]);
-    cards(); update(); form.reset();
+    cards(); update(); form.reset(); point = ""; place.textContent = "";
     note.textContent = "Заказ принят! Мы свяжемся с вами.";
   } catch (error) {
     note.textContent = "Не отправилось (" + error.message + "). Попробуйте ещё раз.";
@@ -166,7 +205,7 @@ form.onsubmit = async e => {
   ok.disabled = false;
 };
 // Крупный просмотр товара
-function open_(p) {
+function open_(p, i) {
   big.textContent = "";
   const pic = el("div", big, p.photo ? "" : "📦", "pic");
   if (p.photo) { const img = el("img", pic); img.src = p.photo; img.alt = p.name; }
@@ -174,6 +213,7 @@ function open_(p) {
   el("p", big, "Раздел: " + p.group);
   el("p", big, "Штучно: " + money(p.price));
   el("p", big, "Оптом от 100 шт.: " + money(p.opt));
+  qtyRow(big, i);
   view.showModal();
 }
 back.onclick = () => view.close();
@@ -191,6 +231,39 @@ tel.oninput = () => {
   if (d.length > 7) v += "-" + d.slice(7);
   tel.value = v;
 };
+
+// ===== КАРТА =====
+// Чтобы выбирать точку на карте, вставь ключ Яндекса между кавычками
+const YANDEX_KEY = "";
+let point = "", map, mark;
+function setPoint(lat, lon) {
+  point = "https://yandex.uz/maps/?pt=" + lon + "," + lat + "&z=17";
+  place.textContent = "✅ Точка выбрана";
+  if (map) {
+    if (mark) map.geoObjects.remove(mark);
+    mark = new ymaps.Placemark([lat, lon]);
+    map.geoObjects.add(mark);
+    map.setCenter([lat, lon], 16);
+  }
+}
+geo.onclick = () => {
+  place.textContent = "Определяем…";
+  if (!navigator.geolocation) { place.textContent = "Геолокация не поддерживается"; return; }
+  navigator.geolocation.getCurrentPosition(
+    p => setPoint(p.coords.latitude, p.coords.longitude),
+    () => place.textContent = "Не удалось определить. Напишите адрес вручную.",
+    { enableHighAccuracy: true, timeout: 10000 });
+};
+if (YANDEX_KEY) {
+  const sc = document.createElement("script");
+  sc.src = "https://api-maps.yandex.ru/2.1/?lang=ru_RU&apikey=" + YANDEX_KEY;
+  sc.onload = () => ymaps.ready(() => {
+    document.getElementById("map").hidden = false;
+    map = new ymaps.Map("map", { center: [41.311, 69.279], zoom: 11 });
+    map.events.add("click", e => setPoint(...e.get("coords")));
+  });
+  document.head.append(sc);
+}
 
 menu();
 cards();
