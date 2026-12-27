@@ -23,17 +23,17 @@ html, body{
   padding:0;
   width:100%;
   max-width:100vw;
-  overflow-x:hidden; /* чтобы текст никуда не уезжал вбок */
+  overflow-x:hidden;
   background:var(--bg);
   color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
   -webkit-font-smoothing:antialiased;
-  touch-action:pan-x pan-y; /* запрет щипкового зума */
+  touch-action:pan-x pan-y;
   -webkit-text-size-adjust:100%;
   overscroll-behavior:none;
 }
 body{padding-bottom:150px}
-body.lock{overflow:hidden;touch-action:none} /* блокируем фон при открытых окнах */
+body.lock{overflow:hidden;touch-action:none}
 
 h1{margin:0;padding:36px 16px 12px;text-align:center;font-size:38px;letter-spacing:-.03em;animation:up .6s cubic-bezier(.2,.8,.2,1) both}
 @keyframes up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
@@ -77,7 +77,6 @@ main{
   margin:auto;
 }
 
-/* Плавные карточки без лагов */
 article{
   background:var(--card);
   border-radius:26px;
@@ -105,7 +104,6 @@ article:active{transform:scale(.97)}
 h3{font-size:15px;margin:10px 4px 4px;line-height:1.25}
 p{margin:4px;font-size:13px;color:var(--soft)}
 
-/* КОМПАКТНЫЕ КНОПКИ - / + ВЕЗДЕ (и на карточках, и в корзине) */
 .qty{
   display:flex;
   align-items:center;
@@ -136,11 +134,10 @@ p{margin:4px;font-size:13px;color:var(--soft)}
   color:var(--text);
   text-align:center;
   font:inherit;
-  font-size:16px; /* 16px чтобы iPhone не делал зум */
+  font-size:16px;
   font-weight:600;
 }
 
-/* ===== ОТДЕЛЬНАЯ СТРАНИЦА ТОВАРА (КАК NIKE) ===== */
 #productPage{
   position:fixed;
   inset:0;
@@ -246,7 +243,6 @@ p{margin:4px;font-size:13px;color:var(--soft)}
   padding:13px 16px;
 }
 
-/* Нижняя плашка корзины */
 footer{
   position:fixed;
   z-index:10;
@@ -272,7 +268,6 @@ footer button{display:block;width:100%;margin-top:10px;background:var(--accent);
 
 .help{display:block;width:max-content;margin:24px auto;text-decoration:none}
 
-/* ===== МОДАЛЬНЫЕ ОКНА КОРЗИНЫ И ЗАКАЗА (БЕЗ ЗУМА И СДВИГОВ) ===== */
 dialog{
   position:fixed;
   inset:0;
@@ -302,7 +297,7 @@ dialog input:not(.qty input){
   display:block;
   margin-top:4px;
   font:inherit;
-  font-size:16px; /* 16px = нет авто-зума на iPhone */
+  font-size:16px;
   padding:11px 12px;
   border:1px solid #d2d2d7;
   border-radius:14px;
@@ -310,7 +305,6 @@ dialog input:not(.qty input){
   color:var(--text);
   -webkit-appearance:none;
 }
-/* Кнопки на всю ширину ТОЛЬКО для главных действий, НЕ для - / + */
 dialog > button,
 dialog form > button{
   width:100%;
@@ -324,7 +318,7 @@ dialog form > button{
   padding:12px 0;
   display:flex;
   align-items:center;
-  gap:12px;
+  gap:10px;
 }
 .item-info{flex:1;min-width:0}
 .item-info h3{margin:0 0 4px;font-size:14px}
@@ -351,7 +345,18 @@ dialog form > button{
   font-size:14px;
   padding:0;
 }
-.pic.thumb{width:58px;height:58px;flex:0 0 58px;border-radius:14px;font-size:28px;cursor:default}
+.del-btn{
+  width:28px;
+  height:28px;
+  min-width:28px;
+  padding:0;
+  border-radius:50%;
+  background:#f2f2f7;
+  color:var(--soft);
+  font-size:13px;
+  flex:0 0 28px;
+}
+.pic.thumb{width:54px;height:54px;flex:0 0 54px;border-radius:14px;font-size:26px;cursor:default}
 #map{height:210px;width:100%;border-radius:14px;overflow:hidden;margin:8px 0 10px}
 
 @media (hover:hover){
@@ -418,13 +423,15 @@ dialog form > button{
 const app = window.Telegram && window.Telegram.WebApp;
 if (app) { app.ready(); app.expand(); }
 
+const STORAGE_CART = "alterabox_cart_v1";
+const STORAGE_PROFILE = "alterabox_profile_v1";
 const cart = {};
 let step = 1, tab = "Все", currentIdx = null;
 const money = v => v.toLocaleString("ru-RU") + " сум";
 
 // СКИДКА: сейчас выключена. Чтобы включить, поставь процент, например 5
-const DISCOUNT_FROM = 50;    // от скольких штук
-const DISCOUNT_PERCENT = 0;  // сколько процентов (0 = без скидки)
+const DISCOUNT_FROM = 50;
+const DISCOUNT_PERCENT = 0;
 
 const unit = (i, q = cart[i] || 0) =>
   DISCOUNT_PERCENT && q >= DISCOUNT_FROM
@@ -432,6 +439,30 @@ const unit = (i, q = cart[i] || 0) =>
     : PRODUCTS[i].opt;
 
 const sum = () => Object.keys(cart).reduce((s, i) => s + cart[i] * unit(i), 0);
+
+function saveCart() {
+  try { localStorage.setItem(STORAGE_CART, JSON.stringify(cart)); } catch (_) {}
+}
+function loadCart() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_CART) || "{}");
+    Object.keys(raw).forEach(i => {
+      const idx = Number(i);
+      const q = Math.floor(Number(raw[i])) || 0;
+      if (PRODUCTS[idx] && q > 0) cart[idx] = q;
+    });
+  } catch (_) {}
+}
+function saveProfile() {
+  try {
+    localStorage.setItem(STORAGE_PROFILE, JSON.stringify({
+      name: form.elements.name.value.trim(),
+      phone: form.elements.phone.value.trim(),
+      address: form.elements.address.value.trim(),
+      point
+    }));
+  } catch (_) {}
+}
 
 function el(tag, parent, text = "", cls = "") {
   const n = document.createElement(tag);
@@ -441,7 +472,6 @@ function el(tag, parent, text = "", cls = "") {
   return n;
 }
 
-// Плавное появление карточек (один раз, без лагов)
 const watcher = new IntersectionObserver(list => {
   list.forEach(e => {
     if (e.isIntersecting) {
@@ -508,18 +538,17 @@ function qtyRow(parent, i) {
 function setQty(i, v) {
   v = Math.max(0, Math.floor(v) || 0);
   if (v) cart[i] = v; else delete cart[i];
+  saveCart();
   document.querySelectorAll('input[data-i="' + i + '"]').forEach(n => n.value = v);
   update();
   if (basket.open) drawCart();
 }
 
-// Блокировка фона для всех окон
 function syncLock() {
   const locked = productPage.classList.contains("open") || basket.open || box.open;
   document.body.classList.toggle("lock", locked);
 }
 
-// ===== ОТКРЫТИЕ СТРАНИЦЫ ТОВАРА =====
 const productPage = document.getElementById("productPage");
 const ppContent = document.getElementById("ppContent");
 const ppQty = document.getElementById("ppQty");
@@ -607,6 +636,11 @@ function drawCart() {
     el("p", info, money(unit(i)) + " × " + cart[i] + " = " + money(cart[i] * unit(i)));
 
     qtyRow(item, i);
+
+    const del = el("button", item, "✕", "del-btn");
+    del.type = "button";
+    del.title = "Удалить";
+    del.onclick = () => setQty(i, 0);
   });
   sumline.textContent = sum() ? "Итого: " + money(sum()) : "Корзина пуста";
   send.disabled = !sum();
@@ -633,12 +667,22 @@ send.onclick = () => {
 document.getElementById("close").onclick = () => { box.close(); syncLock(); };
 box.onclose = syncLock;
 
+// Запрет выбора прошедших дат
+const dateInput = form.elements.date;
+const today = new Date();
+const pad = n => String(n).padStart(2, "0");
+dateInput.min = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+
+form.elements.name.oninput = saveProfile;
+form.elements.address.oninput = saveProfile;
+
 form.onsubmit = async e => {
   e.preventDefault();
   if (!point) {
     note.textContent = "Отметьте адрес на карте или нажмите «Моё местоположение».";
     return;
   }
+  saveProfile();
   const lines = Object.keys(cart).map(i =>
     PRODUCTS[i].group + ", " + PRODUCTS[i].name + ": " + cart[i] + " шт. × " + money(unit(i)));
   const data = Object.fromEntries(new FormData(form));
@@ -651,7 +695,8 @@ form.onsubmit = async e => {
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     if (!res.ok) throw new Error(res.status);
     Object.keys(cart).forEach(i => delete cart[i]);
-    cards(); update(); form.reset(); point = ""; place.textContent = "";
+    saveCart();
+    cards(); update();
     note.textContent = "Заказ принят! Мы свяжемся с вами.";
   } catch (error) {
     note.textContent = "Не отправилось (" + error.message + "). Попробуйте ещё раз.";
@@ -659,7 +704,6 @@ form.onsubmit = async e => {
   ok.disabled = false;
 };
 
-// Номер сам принимает вид +998 (90) 000-00-00
 const tel = form.elements.phone;
 tel.oninput = () => {
   let d = tel.value.replace(/\D/g, "");
@@ -671,6 +715,7 @@ tel.oninput = () => {
   if (d.length > 5) v += "-" + d.slice(5, 7);
   if (d.length > 7) v += "-" + d.slice(7);
   tel.value = v;
+  saveProfile();
 };
 
 // ===== КАРТА =====
@@ -679,6 +724,7 @@ let point = "", map, mark;
 function setPoint(lat, lon) {
   point = "https://yandex.uz/maps/?pt=" + lon + "," + lat + "&z=17";
   place.textContent = "✅ Точка выбрана";
+  saveProfile();
   if (map) {
     if (mark) map.geoObjects.remove(mark);
     mark = new ymaps.Placemark([lat, lon]);
@@ -705,12 +751,29 @@ function loadMap() {
     document.getElementById("map").hidden = false;
     map = new ymaps.Map("map", { center: [41.311, 69.279], zoom: 11 });
     map.events.add("click", e => setPoint(...e.get("coords")));
+    if (point) {
+      const m = point.match(/pt=([0-9.]+),([0-9.]+)/);
+      if (m) setPoint(Number(m[2]), Number(m[1]));
+    }
   });
   document.head.append(sc);
 }
 
+try {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_PROFILE) || "{}");
+  if (saved.name) form.elements.name.value = saved.name;
+  if (saved.phone) form.elements.phone.value = saved.phone;
+  if (saved.address) form.elements.address.value = saved.address;
+  if (saved.point) {
+    point = saved.point;
+    place.textContent = "✅ Точка сохранена";
+  }
+} catch (_) {}
+
+loadCart();
 menu();
 cards();
+update();
 </script>
 </body>
 </html>
