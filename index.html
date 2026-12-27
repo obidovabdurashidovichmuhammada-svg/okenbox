@@ -181,7 +181,7 @@ function update() {
 const SERVER = "https://oken.obidovabdurashidovichmuhammada.workers.dev";
 openCart.onclick = () => { drawCart(); basket.showModal(); };
 shut.onclick = () => basket.close();
-send.onclick = () => { basket.close(); note.textContent = ""; box.showModal(); if (map) map.container.fitToViewport(); };
+send.onclick = () => { basket.close(); note.textContent = ""; box.showModal(); loadMap(); if (map) map.container.fitToViewport(); };
 document.getElementById("close").onclick = () => box.close();
 form.onsubmit = async e => {
   e.preventDefault();
@@ -234,7 +234,7 @@ tel.oninput = () => {
 
 // ===== КАРТА =====
 // Чтобы выбирать точку на карте, вставь ключ Яндекса между кавычками
-const YANDEX_KEY = "";
+const YANDEX_KEY = "fd42ef57-ffca-4c3a-ab31-88566cb0c5ee";
 let point = "", map, mark;
 function setPoint(lat, lon) {
   point = "https://yandex.uz/maps/?pt=" + lon + "," + lat + "&z=17";
@@ -254,7 +254,11 @@ geo.onclick = () => {
     () => place.textContent = "Не удалось определить. Напишите адрес вручную.",
     { enableHighAccuracy: true, timeout: 10000 });
 };
-if (YANDEX_KEY) {
+// карта загружается только при первом оформлении заказа
+let mapAsked = false;
+function loadMap() {
+  if (!YANDEX_KEY || mapAsked) return;
+  mapAsked = true;
   const sc = document.createElement("script");
   sc.src = "https://api-maps.yandex.ru/2.1/?lang=ru_RU&apikey=" + YANDEX_KEY;
   sc.onload = () => ymaps.ready(() => {
